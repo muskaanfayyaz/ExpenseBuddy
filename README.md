@@ -89,7 +89,7 @@ Future versions could support a financial advisor, parent, or institution role w
 
 ### Included
 
-- Student authentication through the configured AppDeploy identity provider.
+- Student authentication through Supabase Auth.
 - Student profile onboarding and profile updates.
 - Expense and income management.
 - Default and custom categories.
@@ -199,7 +199,7 @@ ExpenseBuddy follows an Agile/iterative approach. Work is divided into small inc
 ### 6. Deployment and maintenance
 
 - Build the Vite frontend for production.
-- Deploy the frontend and backend through the configured AppDeploy environment.
+- Deploy the Vite frontend to Vercel and the Express API to Render.
 - Monitor errors, review operational limitations, and improve the system through future iterations.
 
 ## System Architecture
@@ -207,9 +207,9 @@ ExpenseBuddy follows an Agile/iterative approach. Work is divided into small inc
 ExpenseBuddy uses a client-server architecture:
 
 1. The React frontend renders the user interface and manages interaction state.
-2. The AppDeploy authentication service verifies the current identity.
-3. The backend verifies authentication for protected requests.
-4. The backend derives the student's data partition from the verified user ID.
+2. Supabase Auth verifies the current identity.
+3. The Express backend verifies the Supabase access token for protected requests.
+4. The backend derives the student's data partition from the verified Supabase user ID.
 5. The persistent database stores transactions, categories, budgets, savings goals, and profile data.
 6. The frontend converts stored data into dashboard cards, charts, filters, and reports.
 
@@ -243,11 +243,10 @@ ExpenseBuddy uses a client-server architecture:
 | Tailwind CSS 3 | Utility-based responsive styling |
 | Application CSS | Global styles and detailed component/layout behavior |
 | Lucide React | Interface icons |
-| AppDeploy Authentication | Provider-managed identity and session management |
-| AppDeploy database | Persistent per-student records |
-| AppDeploy SDK | Backend routing, authentication, database access, JSON responses, and errors |
-
-The AppDeploy client and SDK are supplied by the deployment runtime and are intentionally not ordinary npm dependencies in `package.json`.
+| Supabase Auth | Passwordless email-link sign-in and session management |
+| Supabase Postgres | Persistent per-student records |
+| Express 5 | Authenticated API routes and request validation |
+| Supabase JavaScript client | Frontend authentication and server-side database access |
 
 ## Repository Structure
 
@@ -256,10 +255,10 @@ The AppDeploy client and SDK are supplied by the deployment runtime and are inte
 | `source/src/App.tsx` | Main UI, navigation, application state, calculations, forms, charts, filtering, and API calls |
 | `source/src/index.css` | Global styles, responsive behavior, layout, and component presentation |
 | `source/src/main.tsx` | React application entry point |
-| `source/backend/index.ts` | Authenticated API routes, validation, database operations, ownership, and budget alerts |
-| `source/backend/realtime.ts` | Realtime backend integration |
-| `source/backend/realtime-subscribers.ts` | Realtime subscription support |
-| `source/appdeploy.auth-login.json` | Hosted authentication configuration |
+| `source/backend/server.ts` | Express API, authentication, validation, database operations, ownership, and budget alerts |
+| `source/supabase/schema.sql` | Database table, constraints, row-level security, and alert function |
+| `source/.env.example` | Frontend environment variable template |
+| `source/backend/.env.example` | Backend environment variable template |
 | `source/tests/tests.json` | End-to-end test specifications and acceptance scenarios |
 | `source/package.json` | Scripts and frontend dependencies |
 | `source/vite.config.ts` | Vite configuration |
@@ -318,9 +317,9 @@ The backend validates UUID-shaped identities before constructing table names, ch
 
 ### User management
 
-The identity provider manages sign-in, verification, session tokens, and provider-supported account controls. ExpenseBuddy restores the authenticated session, performs first-time profile onboarding, displays the verified email as read-only, and supports logout.
+Supabase Auth manages passwordless email-link sign-in, verification, session tokens, and sign-out. ExpenseBuddy restores the authenticated session, performs first-time profile onboarding, displays the verified email as read-only, and supports logout.
 
-The current integration is passwordless/provider-managed. A conventional application password-change form must not be presented unless the configured identity provider exposes and supports that operation.
+The current integration is passwordless. A conventional application password-change form must not be presented unless the configured identity provider exposes and supports that operation.
 
 ### Expense and income management
 
@@ -438,9 +437,9 @@ The JSON file defines test specifications; it is not itself proof that every sce
 ### Requirements
 
 - Node.js and npm.
-- An ExpenseBuddy AppDeploy project.
-- Configured AppDeploy Authentication and persistent database integrations.
-- A deployment environment that supplies the AppDeploy client and backend SDK.
+- A Supabase project with email sign-in enabled.
+- The database schema in `source/supabase/schema.sql` applied to that project.
+- Supabase URL, anon key, and service-role key configured in the appropriate local environment files.
 
 ### Install dependencies
 
@@ -449,11 +448,23 @@ cd source
 npm install
 ```
 
-### Start the development server
+### Configure local environment
+
+Copy `source/.env.example` to `source/.env.local` and set the Supabase URL and anon key. Copy `source/backend/.env.example` to `source/backend/.env` and set the same Supabase URL plus the service-role key. Keep the service-role key private and never add it to frontend environment variables.
+
+### Start the development servers
+
+In separate terminals, from `source`:
+
+```bash
+npm run dev:api
+```
 
 ```bash
 npm run dev
 ```
+
+The Vite development server proxies `/api` requests to `http://localhost:3001`.
 
 ### Build for production
 
@@ -467,23 +478,22 @@ npm run build
 npm run preview
 ```
 
-A plain Vite server without the configured AppDeploy identity and database environment is not a complete substitute for the deployed application.
-
 ## Deployment Considerations
 
-Before deployment:
+1. Apply `source/supabase/schema.sql` in the Supabase SQL Editor.
+2. In Supabase Auth, enable email sign-in and allow the deployed frontend URL as a redirect URL.
+3. Deploy the API as a Render Web Service with root directory `source`, build command `npm ci && npm run build:api`, and start command `npm start`.
+4. Set Render variables `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `FRONTEND_ORIGIN`. `FRONTEND_ORIGIN` should be the exact deployed frontend origin.
+5. Deploy the frontend to Vercel with root directory `source`, build command `npm ci && npm run build:web`, and output directory `dist`.
+6. Set Vercel variables `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, and `VITE_API_URL` (the Render API's public URL), then redeploy.
+7. Test email sign-in, CRUD, authorization, responsive behavior, and exports using test accounts.
+8. Configure Supabase backups/retention and measure performance under representative conditions.
 
-1. Configure the supported identity-provider methods.
-2. Confirm the frontend can access the AppDeploy client integration.
-3. Confirm backend routes execute with the AppDeploy SDK.
-4. Verify persistent database permissions and record isolation.
-5. Run the authentication, CRUD, authorization, responsive, and export scenarios.
-6. Measure performance under representative conditions.
-7. Confirm backup retention and a tested restore process with the platform provider.
 
 ## Known Limitations
 
-- Password changes and application-managed email/password registration are not implemented because the current identity integration is provider-managed.
+- Password changes and password-based sign-in are not implemented; authentication uses Supabase passwordless email links.
+- Existing records in the previous AppDeploy database are not migrated automatically. Export and securely reconcile any records before switching users to the Supabase deployment.
 - Bootstrap reads up to 500 records per collection. A continuation token means the loaded history is incomplete.
 - Budget alert calculations refuse to proceed when complete transaction history is unavailable.
 - A three-second performance target requires measured evidence under a documented environment.

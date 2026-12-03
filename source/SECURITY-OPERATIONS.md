@@ -2,14 +2,15 @@
 
 ## Authentication and passwords
 
-- Sign-in is delegated to AppDeploy Authentication through `auth.getUser`, `auth.signInWithRedirect`, and `auth.signOut`.
-- The application does not collect, store, log, or hash student passwords itself. Password hashing, credential storage, token issuance, and token refresh are responsibilities of the configured identity provider. Do not add password fields or store credentials in ExpenseBuddy records.
-- Every data API route uses `requireAuth()`. Protected API calls use the AppDeploy client, which attaches the authenticated bearer token.
+- Sign-in is handled by Supabase Auth using passwordless email links and the Supabase JavaScript client.
+- The application does not collect, store, log, or hash student passwords itself. Token issuance and refresh are responsibilities of Supabase Auth. Do not add password fields or store credentials in ExpenseBuddy records.
+- Every data API route verifies the bearer token with Supabase Auth and derives record ownership from the verified user ID.
 
 ## Student data isolation
 
-- Every data table is derived from the authenticated `ctx.user.userId`; the client cannot supply an owner ID.
-- User IDs are validated as UUIDs before being used to form table names. Record IDs are only looked up inside the authenticated student's table.
+- The Express API uses the verified Supabase user ID for every query; the client cannot supply an owner ID.
+- The `expense_records` table is keyed by user, record kind, and record ID. The service-role key is only used on the server, and all queries include the authenticated user ID.
+- Row-level security is enabled, and direct `anon`/`authenticated` table access is revoked. The API is the only supported data access path.
 - Transaction categories are checked server-side against the built-in set and the authenticated student's custom categories.
 - Financial amounts, calendar dates, month values, required text fields, and category attributes are validated on the backend.
 
@@ -23,20 +24,20 @@
 
 ## Backup and restoration
 
-- ExpenseBuddy uses AppDeploy's persistent database, not browser local storage or in-memory state.
-- No automated database backup schedule, retention policy, point-in-time recovery, or restore operation is configured by this application. The AppDeploy database SDK reference available during this release does not expose a backup/restore API. Do not describe this deployment as having verified backups.
+- ExpenseBuddy uses Supabase Postgres, not browser local storage or in-memory state.
+- No automated database backup schedule, retention policy, point-in-time recovery, or restore operation is configured by this application. Configure and verify backups with the Supabase project owner before storing important financial records.
 - CSV exports are reporting exports, not complete restorable backups: they do not include all categories, budgets, profile fields, and savings goals. Exported CSV files should be stored securely, but they are not a substitute for a database snapshot.
-- For a suspected data-loss incident, stop making further writes, record the app ID and approximate incident time, and contact AppDeploy support to ask whether a platform-level restore point exists. If no restore point is available, rebuild transaction records from retained CSV reports and manually recreate budgets, categories, profile details, and savings goals. Validate monthly totals after recovery.
+- For a suspected data-loss incident, stop making further writes, record the project ID and approximate incident time, and consult the configured Supabase backup/restore options. If no restore point is available, rebuild transaction records from retained CSV reports and manually recreate budgets, categories, profile details, and savings goals. Validate monthly totals after recovery.
 - Before production use with important financial records, obtain confirmation from the platform operator about database backup frequency, retention, encryption, and recovery-time objectives.
 
 ## Verification status for this release
 
-- Deployment status: ready after the latest source changes are deployed.
-- AppDeploy deployment QA smoke snapshots should be reviewed for frontend, backend and network errors; a clean smoke snapshot is not proof that every functional test passed.
+- Deployment status: requires Supabase project configuration and deployment of the updated frontend and API.
+- Review frontend, backend, and network errors after deployment; a clean smoke check is not proof that every functional test passed.
 - Responsive source changes include local table scrolling, narrow-screen layout adjustments, keyboard focus indicators, and reduced-motion support. Automated visual snapshots are not a full device/browser compatibility certification.
 - `tests/tests.json` contains seven end-to-end test specifications spanning authentication, all finance modules, exports, authorization, responsive behavior, record limits and operational recovery. These are test plans; do not report them as executed unless the test runner returns individual results.
 - Chrome, Firefox, and Edge were not each manually exercised. The 3-second load target was not measured. Cross-user IDOR tests require two real test accounts to execute.
-- Password changes and conventional email/password registration are not supported by the current AppDeploy auth SDK. ExpenseBuddy uses provider-managed passwordless email and supported identity providers. The application never collects or stores student passwords.
-- Automated database backup/restore remains unconfigured and unverified.
+- Password changes and conventional password sign-in are not implemented. ExpenseBuddy uses Supabase passwordless email sign-in and never collects or stores student passwords.
+- Database backup/restore remains a Supabase project configuration and operational responsibility; it is unverified until tested.
 - Local calendar helpers use the browser's local timezone for month and date defaults; monthly report CSV export is scoped to the selected month.
 - Backend duplicate and in-use category/budget checks fail closed when a database collection has more than 500 records and the first page is incomplete.

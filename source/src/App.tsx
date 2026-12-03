@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { api } from '@appdeploy/client';
-import { auth } from '@appdeploy/client';
+import type { User } from '@supabase/supabase-js';
+import { supabase } from './lib/supabase';
 import {
   Activity,
   ArrowDownLeft,
@@ -43,6 +43,16 @@ import {
 } from 'lucide-react';
 
 type Kind = 'transactions' | 'categories' | 'budgets' | 'goals' | 'profile';
+type AppUser = { id: string; name: string; email: string };
+const toAppUser = (user: User): AppUser => ({
+  id: user.id,
+  name:
+    user.user_metadata?.full_name ||
+    user.user_metadata?.name ||
+    user.email ||
+    '',
+  email: user.email || '',
+});
 type Tx = {
   id: string;
   kind: 'expense' | 'income';
@@ -185,7 +195,9 @@ const colors = [
 ];
 
 function App() {
-  const [user, setUser] = useState<any>(null);
+  const [user, setUser] = useState<AppUser | null>(null);
+  const [email, setEmail] = useState('');
+  const [emailSent, setEmailSent] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -230,17 +242,27 @@ function App() {
     method: 'get' | 'post' | 'put' | 'delete' = 'get',
     body?: any
   ) => {
-    const r =
-      method === 'get'
-        ? await api.get(path)
-        : method === 'post'
-          ? await api.post(path, body)
-          : method === 'put'
-            ? await api.put(path, body)
-            : await api.delete(path);
-    return r.data;
+    const { data, error } = await supabase.auth.getSession();
+    if (error) throw error;
+    const accessToken = data.session?.access_token;
+    if (!accessToken) throw new Error('Your session expired. Please sign in again.');
+
+    const apiBase = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '');
+    const response = await fetch(`${apiBase}${path}`, {
+      method: method.toUpperCase(),
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(result.error || `Request failed (${response.status}).`);
+    }
+    return result;
   };
-  const refresh = async () => {
+  const refresh = async (currentUser: AppUser | null = user) => {
     const d = await call('/api/bootstrap');
     setHasProfile(!!d.profile);
     if (d.incomplete?.length) setErrorMsg('Some records are not shown because this account has more than 500 items in: ' + d.incomplete.join(', ') + '. Contact support before relying on full-history totals.');
@@ -256,47 +278,45 @@ function App() {
     setProfile(
       d.profile || {
         id: 'profile',
-        name: user?.name || '',
-        email: user?.email || '',
+        name: currentUser?.name || '',
+        email: currentUser?.email || '',
         institution: '',
         currency: 'PKR',
       }
     );
   };
   useEffect(() => {
-    (async () => {
-      try {
-        const u = await auth.getUser();
-        setUser(u);
-        if (u) {
-          const d = await call('/api/bootstrap');
-          setHasProfile(!!d.profile);
-          if (d.incomplete?.length) setErrorMsg('Some records are not shown because this account has more than 500 items in: ' + d.incomplete.join(', ') + '. Contact support before relying on full-history totals.');
-          setTransactions(d.transactions || []);
-          setCategories([
-            ...(d.categories || []),
-            ...defaults.filter(
-              x => !(d.categories || []).some((c: Category) => c.id === x.id)
-            ),
-          ]);
-          setBudgets(d.budgets || []);
-          setGoals(d.goals || []);
-          setProfile(
-            d.profile || {
-              id: 'profile',
-              name: u.name || '',
-              email: u.email || '',
-              institution: '',
-              currency: 'PKR',
-            }
-          );
-        }
-      } catch (e: any) {
-        setErrorMsg(e.message || 'Unable to load your account. Please retry.');
-      } finally {
+    let active = true;
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      const currentUser = session?.user ? toAppUser(session.user) : null;
+      setUser(currentUser);
+
+      if (event === 'SIGNED_OUT' || !currentUser) {
+        setTransactions([]);
+        setCategories(defaults);
+        setBudgets([]);
+        setGoals([]);
+        setHasProfile(false);
         setLoading(false);
+        return;
       }
-    })();
+
+      if (event === 'INITIAL_SESSION' || event === 'SIGNED_IN' || event === 'USER_UPDATED') {
+        setLoading(true);
+        Promise.resolve()
+          .then(() => refresh(currentUser))
+          .catch((e: Error) => {
+            if (active) setErrorMsg(e.message || 'Unable to load your account. Please retry.');
+          })
+          .finally(() => {
+            if (active) setLoading(false);
+          });
+      }
+    });
+    return () => {
+      active = false;
+      data.subscription.unsubscribe();
+    };
   }, []);
   const currentTx = useMemo(() => transactions.filter(t => t.date.startsWith(month)), [transactions, month]);
   const expenses = useMemo(() => currentTx.filter(t => t.kind === 'expense'), [currentTx]);
@@ -561,16 +581,21 @@ function App() {
   };
   const signIn = async () => {
     setErrorMsg('');
+    setEmailSent(false);
     try {
-      await auth.signInWithRedirect();
+      const { error } = await supabase.auth.signInWithOtp({
+        email: email.trim(),
+        options: { emailRedirectTo: window.location.origin },
+      });
+      if (error) throw error;
+      setEmailSent(true);
     } catch (e: any) {
-      setErrorMsg(e.message || 'Sign in could not start. Please retry.');
+      setErrorMsg(e.message || 'Sign-in email could not be sent. Please retry.');
     }
   };
   const signOut = async () => {
-    await auth.signOut();
-    setUser(null);
-    setTransactions([]);
+    const { error } = await supabase.auth.signOut();
+    if (error) setErrorMsg(error.message || 'Could not sign out. Please retry.');
   };
   const navItems = [
     { name: 'Overview', icon: Home },
@@ -637,7 +662,7 @@ function App() {
           <div className="auth-orbit orbit-two"></div>
         </div>
         <div className="auth-panel">
-          <div className="auth-form">
+          <form className="auth-form" onSubmit={e => { e.preventDefault(); void signIn(); }}>
             <div className="mobile-brand">
               <div className="brand-mark">
                 <Wallet />
@@ -651,13 +676,25 @@ function App() {
               your finances.
             </h2>
             <p className="muted">
-              Sign in securely with your email or an available identity provider to access your personal finance dashboard.
+              Enter your email and we’ll send you a secure sign-in link.
             </p>
-            <button className="btn primary full" onClick={signIn}>
-              Continue to secure sign in <ChevronRight size={17} />
+            <label htmlFor="sign-in-email">Email address</label>
+            <input
+              id="sign-in-email"
+              type="email"
+              autoComplete="email"
+              value={email}
+              onChange={e => setEmail(e.target.value)}
+              placeholder="you@example.com"
+              required
+            />
+            <button className="btn primary full" type="submit">
+              {emailSent ? 'Resend sign-in link' : 'Email me a sign-in link'} <ChevronRight size={17} />
             </button>
             <p className="field-hint">
-              Email sign-in is managed by AppDeploy using a secure passwordless link. ExpenseBuddy never collects or stores your password.
+              {emailSent
+                ? 'Check your inbox for a secure sign-in link. ExpenseBuddy never collects or stores your password.'
+                : 'Sign-in is managed by Supabase using a passwordless email link. ExpenseBuddy never collects or stores your password.'}
             </p>
             {errorMsg && (
               <div className="error">
@@ -670,10 +707,10 @@ function App() {
               protected.
             </div>
             <div className="auth-foot">
-              By continuing, you agree to use ExpenseBuddy responsibly. Account
-              sign-in is managed securely by AppDeploy.
+              By continuing, you agree to use ExpenseBuddy responsibly.               Account
+              sign-in is managed securely by Supabase.
             </div>
-          </div>
+          </form>
         </div>
       </div>
     );
@@ -688,7 +725,7 @@ function App() {
           <div className="auth-copy">
             <span className="eyebrow">STUDENT ACCOUNT SETUP</span>
             <h1>Make this money space <em>yours.</em></h1>
-            <p>Add your name to finish setting up your student profile. Your verified sign-in identity stays managed by AppDeploy.</p>
+            <p>Add your name to finish setting up your student profile. Your verified sign-in identity stays managed by Supabase.</p>
           </div>
           <div className="auth-orbit orbit-one"></div>
           <div className="auth-orbit orbit-two"></div>
@@ -1932,7 +1969,7 @@ function App() {
                 <div>
                   <h3>Account security</h3>
                   <p>
-                    ExpenseBuddy uses AppDeploy-managed passwordless email sign-in and secure session restoration. Passwords are not collected or stored by this application. Password changes are not available in the current identity-provider integration; use provider account controls if your sign-in method supports them.
+                    ExpenseBuddy uses Supabase-managed passwordless email sign-in and secure session restoration. Passwords are not collected or stored by this application. Password changes are not available because this application uses email links instead of passwords.
                   </p>
                 </div>
                 <button className="btn secondary" onClick={signOut}>

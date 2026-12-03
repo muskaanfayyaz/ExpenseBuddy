@@ -16,7 +16,7 @@
     "steps": [
       "Open a clean signed-out browser session and visit ExpenseBuddy",
       "Verify private finance records are not rendered before authentication",
-      "Use the hosted AppDeploy login page and create a new QA identity using email verification",
+      "Request a Supabase passwordless email link and complete sign-in as a new QA identity",
       "Verify the identity provider prevents duplicate accounts for an existing email and returns the user to the existing identity",
       "Complete first-time onboarding with a full name and verify the authenticated email is displayed as read-only",
       "Refresh and verify the authenticated session and student profile are restored",
