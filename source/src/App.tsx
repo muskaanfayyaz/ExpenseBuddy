@@ -197,6 +197,9 @@ const colors = [
 function App() {
   const [user, setUser] = useState<AppUser | null>(null);
   const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [authMode, setAuthMode] = useState<'signIn' | 'signUp'>('signIn');
   const [emailSent, setEmailSent] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -290,6 +293,7 @@ function App() {
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
       const currentUser = session?.user ? toAppUser(session.user) : null;
       setUser(currentUser);
+      setOnboardingName(currentUser?.name || '');
 
       if (event === 'SIGNED_OUT' || !currentUser) {
         setTransactions([]);
@@ -579,18 +583,65 @@ function App() {
     );
     w.document.close();
   };
-  const signIn = async () => {
+  const authenticate = async () => {
     setErrorMsg('');
     setEmailSent(false);
+    setBusy(true);
     try {
-      const { error } = await supabase.auth.signInWithOtp({
+      if (authMode === 'signIn') {
+        const { error } = await supabase.auth.signInWithPassword({
+          email: email.trim(),
+          password,
+        });
+        if (error) {
+          setErrorMsg(error.message === 'Invalid login credentials'
+            ? 'Email or password is incorrect. If you have not registered yet, sign up first.'
+            : error.message === 'Email not confirmed'
+              ? 'Verify your email using the link we sent before signing in.'
+              : error.message);
+        }
+        return;
+      }
+
+      if (password.length < 8) {
+        setErrorMsg('Use a password with at least 8 characters.');
+        return;
+      }
+      if (!onboardingName.trim()) {
+        setErrorMsg('Enter your full name.');
+        return;
+      }
+      if (password !== confirmPassword) {
+        setErrorMsg('The passwords do not match.');
+        return;
+      }
+
+      const { data, error } = await supabase.auth.signUp({
         email: email.trim(),
-        options: { emailRedirectTo: window.location.origin },
+        password,
+        options: {
+          data: { full_name: onboardingName.trim() },
+          emailRedirectTo: window.location.origin,
+        },
       });
-      if (error) throw error;
+      if (error) {
+        setErrorMsg(error.message);
+        return;
+      }
+      if (data.session) {
+        const { error: signOutError } = await supabase.auth.signOut();
+        if (signOutError) throw signOutError;
+        setErrorMsg('Email verification is not enabled for this Supabase project. Enable Confirm email in Supabase Auth settings, then try again.');
+        return;
+      }
       setEmailSent(true);
-    } catch (e: any) {
-      setErrorMsg(e.message || 'Sign-in email could not be sent. Please retry.');
+      setAuthMode('signIn');
+      setPassword('');
+      setConfirmPassword('');
+    } catch (e) {
+      setErrorMsg(e instanceof Error ? e.message : 'Authentication could not be completed. Please retry.');
+    } finally {
+      setBusy(false);
     }
   };
   const signOut = async () => {
@@ -662,22 +713,39 @@ function App() {
           <div className="auth-orbit orbit-two"></div>
         </div>
         <div className="auth-panel">
-          <form className="auth-form" onSubmit={e => { e.preventDefault(); void signIn(); }}>
+          <form className="auth-form" onSubmit={e => { e.preventDefault(); void authenticate(); }}>
             <div className="mobile-brand">
               <div className="brand-mark">
                 <Wallet />
               </div>
               ExpenseBuddy
             </div>
-            <span className="eyebrow">WELCOME TO EXPENSEBUDDY</span>
+            <span className="eyebrow">{authMode === 'signIn' ? 'WELCOME TO EXPENSEBUDDY' : 'CREATE YOUR ACCOUNT'}</span>
             <h2>
-              Take charge of
+              {authMode === 'signIn' ? 'Take charge of' : 'Start managing'}
               <br />
               your finances.
             </h2>
             <p className="muted">
-              Enter your email and we’ll send you a secure sign-in link.
+              {authMode === 'signIn'
+                ? 'Sign in with the email and password for your registered account.'
+                : 'Create an account and verify your email to get started.'}
             </p>
+            {authMode === 'signUp' && (
+              <label htmlFor="sign-up-name">
+                Full name
+                <input
+                  id="sign-up-name"
+                  type="text"
+                  autoComplete="name"
+                  value={onboardingName}
+                  onChange={e => setOnboardingName(e.target.value)}
+                  placeholder="Your full name"
+                  maxLength={80}
+                  required
+                />
+              </label>
+            )}
             <label htmlFor="sign-in-email">Email address</label>
             <input
               id="sign-in-email"
@@ -688,13 +756,42 @@ function App() {
               placeholder="you@example.com"
               required
             />
-            <button className="btn primary full" type="submit">
-              {emailSent ? 'Resend sign-in link' : 'Email me a sign-in link'} <ChevronRight size={17} />
+            <label htmlFor="auth-password">Password</label>
+            <input
+              id="auth-password"
+              type="password"
+              autoComplete={authMode === 'signIn' ? 'current-password' : 'new-password'}
+              value={password}
+              onChange={e => setPassword(e.target.value)}
+              minLength={authMode === 'signUp' ? 8 : undefined}
+              required
+            />
+            {authMode === 'signUp' && (
+              <label htmlFor="confirm-password">
+                Confirm password
+                <input
+                  id="confirm-password"
+                  type="password"
+                  autoComplete="new-password"
+                  value={confirmPassword}
+                  onChange={e => setConfirmPassword(e.target.value)}
+                  minLength={8}
+                  required
+                />
+              </label>
+            )}
+            <button className="btn primary full" type="submit" disabled={busy}>
+              {busy
+                ? authMode === 'signIn' ? 'Signing in…' : 'Creating account…'
+                : authMode === 'signIn' ? 'Sign in' : 'Sign up'}
+              <ChevronRight size={17} />
             </button>
             <p className="field-hint">
               {emailSent
-                ? 'Check your inbox for a secure sign-in link. ExpenseBuddy never collects or stores your password.'
-                : 'Sign-in is managed by Supabase using a passwordless email link. ExpenseBuddy never collects or stores your password.'}
+                ? 'Check your inbox for the verification link. Verify your email before signing in.'
+                : authMode === 'signUp'
+                  ? 'Use at least 8 characters. Your password is managed securely by Supabase.'
+                  : 'New to ExpenseBuddy? Sign up to create an account. If sign-in fails, check your password or verify your email.'}
             </p>
             {errorMsg && (
               <div className="error">
@@ -702,6 +799,22 @@ function App() {
                 {errorMsg}
               </div>
             )}
+            <button
+              className="auth-mode-toggle"
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setAuthMode(authMode === 'signIn' ? 'signUp' : 'signIn');
+                setErrorMsg('');
+                setEmailSent(false);
+                setPassword('');
+                setConfirmPassword('');
+              }}
+            >
+              {authMode === 'signIn'
+                ? 'New here? Create an account'
+                : 'Already registered? Sign in'}
+            </button>
             <div className="secure-note">
               <ShieldCheck size={16} /> Your financial data is private and
               protected.
@@ -1969,7 +2082,7 @@ function App() {
                 <div>
                   <h3>Account security</h3>
                   <p>
-                    ExpenseBuddy uses Supabase-managed passwordless email sign-in and secure session restoration. Passwords are not collected or stored by this application. Password changes are not available because this application uses email links instead of passwords.
+                    Supabase securely manages your password and sign-in session. New accounts must verify their email before signing in.
                   </p>
                 </div>
                 <button className="btn secondary" onClick={signOut}>

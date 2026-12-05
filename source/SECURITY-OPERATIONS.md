@@ -2,8 +2,8 @@
 
 ## Authentication and passwords
 
-- Sign-in is handled by Supabase Auth using passwordless email links and the Supabase JavaScript client.
-- The application does not collect, store, log, or hash student passwords itself. Token issuance and refresh are responsibilities of Supabase Auth. Do not add password fields or store credentials in ExpenseBuddy records.
+- Sign-in and registration are handled by Supabase Auth using email/password and the Supabase JavaScript client; new accounts require email confirmation.
+- Passwords are submitted directly to Supabase Auth and are not stored or logged by the application. Token issuance and refresh are responsibilities of Supabase Auth. Do not store credentials in ExpenseBuddy records.
 - Every data API route verifies the bearer token with Supabase Auth and derives record ownership from the verified user ID.
 
 ## Student data isolation
@@ -37,7 +37,7 @@
 - Responsive source changes include local table scrolling, narrow-screen layout adjustments, keyboard focus indicators, and reduced-motion support. Automated visual snapshots are not a full device/browser compatibility certification.
 - `tests/tests.json` contains seven end-to-end test specifications spanning authentication, all finance modules, exports, authorization, responsive behavior, record limits and operational recovery. These are test plans; do not report them as executed unless the test runner returns individual results.
 - Chrome, Firefox, and Edge were not each manually exercised. The 3-second load target was not measured. Cross-user IDOR tests require two real test accounts to execute.
-- Password changes and conventional password sign-in are not implemented. ExpenseBuddy uses Supabase passwordless email sign-in and never collects or stores student passwords.
+- Password reset/change is not implemented. ExpenseBuddy uses Supabase-managed passwords and never stores student passwords.
 - Database backup/restore remains a Supabase project configuration and operational responsibility; it is unverified until tested.
 - Local calendar helpers use the browser's local timezone for month and date defaults; monthly report CSV export is scoped to the selected month.
 - Backend duplicate and in-use category/budget checks fail closed when a database collection has more than 500 records and the first page is incomplete.

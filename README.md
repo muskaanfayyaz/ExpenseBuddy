@@ -110,7 +110,7 @@ Future versions could support a financial advisor, parent, or institution role w
 - Administrator access to student financial records.
 - Application-managed password storage or password reset.
 
-Authentication is provider-managed in the current deployment. ExpenseBuddy must not add password fields or store credentials in its own records.
+Authentication is provider-managed. ExpenseBuddy accepts passwords only for Supabase Auth and must never store credentials in its own records.
 
 ## Functional Modules
 
@@ -243,7 +243,7 @@ ExpenseBuddy uses a client-server architecture:
 | Tailwind CSS 3 | Utility-based responsive styling |
 | Application CSS | Global styles and detailed component/layout behavior |
 | Lucide React | Interface icons |
-| Supabase Auth | Passwordless email-link sign-in and session management |
+| Supabase Auth | Password sign-in, email-verified registration, and session management |
 | Supabase Postgres | Persistent per-student records |
 | Express 5 | Authenticated API routes and request validation |
 | Supabase JavaScript client | Frontend authentication and server-side database access |
@@ -317,9 +317,9 @@ The backend validates UUID-shaped identities before constructing table names, ch
 
 ### User management
 
-Supabase Auth manages passwordless email-link sign-in, verification, session tokens, and sign-out. ExpenseBuddy restores the authenticated session, performs first-time profile onboarding, displays the verified email as read-only, and supports logout.
+Supabase Auth manages password sign-in, email-verified registration, session tokens, and sign-out. Students can sign in to existing accounts or create a new account with a password; new accounts receive a verification email before they can sign in. ExpenseBuddy restores the authenticated session, performs first-time profile onboarding, displays the verified email as read-only, and supports logout.
 
-The current integration is passwordless. A conventional application password-change form must not be presented unless the configured identity provider exposes and supports that operation.
+Passwords are sent directly to Supabase Auth and are never stored by ExpenseBuddy. A password-change or reset form must not be presented unless that operation is implemented through the configured identity provider.
 
 ### Expense and income management
 
@@ -437,7 +437,7 @@ The JSON file defines test specifications; it is not itself proof that every sce
 ### Requirements
 
 - Node.js and npm.
-- A Supabase project with email sign-in enabled.
+- A Supabase project with email/password sign-in and email confirmations enabled.
 - The database schema in `source/supabase/schema.sql` applied to that project.
 - Supabase URL, anon key, and service-role key configured in the appropriate local environment files.
 
@@ -481,18 +481,18 @@ npm run preview
 ## Deployment Considerations
 
 1. Apply `source/supabase/schema.sql` in the Supabase SQL Editor.
-2. In Supabase Auth, enable email sign-in and allow the deployed frontend URL as a redirect URL.
+2. In Supabase Auth, enable email/password sign-in and email confirmations, configure email delivery, and allow the deployed frontend URL as a redirect URL.
 3. Deploy the API as a Render Web Service with root directory `source`, build command `npm ci && npm run build:api`, and start command `npm start`.
 4. Set Render variables `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `FRONTEND_ORIGIN`. `FRONTEND_ORIGIN` should be the exact deployed frontend origin.
 5. Deploy the frontend to Vercel with root directory `source`, build command `npm ci && npm run build:web`, and output directory `dist`.
 6. Set Vercel variables `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, and `VITE_API_URL` (the Render API's public URL), then redeploy.
-7. Test email sign-in, CRUD, authorization, responsive behavior, and exports using test accounts.
+7. Test email/password sign-in, email verification, registration, CRUD, authorization, responsive behavior, and exports using test accounts.
 8. Configure Supabase backups/retention and measure performance under representative conditions.
 
 
 ## Known Limitations
 
-- Password changes and password-based sign-in are not implemented; authentication uses Supabase passwordless email links.
+- Password reset/change is not implemented. Authentication uses Supabase-managed passwords and requires email verification for new accounts.
 - Existing records in the previous AppDeploy database are not migrated automatically. Export and securely reconcile any records before switching users to the Supabase deployment.
 - Bootstrap reads up to 500 records per collection. A continuation token means the loaded history is incomplete.
 - Budget alert calculations refuse to proceed when complete transaction history is unavailable.

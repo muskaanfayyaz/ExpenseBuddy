@@ -5,7 +5,8 @@
     "viewport": "desktop",
     "covers": [
       "first-time email identity registration",
-      "passwordless provider login",
+      "password sign-in",
+      "email-verified registration",
       "duplicate identity handling",
       "student profile onboarding",
       "session restoration",
@@ -16,14 +17,17 @@
     "steps": [
       "Open a clean signed-out browser session and visit ExpenseBuddy",
       "Verify private finance records are not rendered before authentication",
-      "Request a Supabase passwordless email link and complete sign-in as a new QA identity",
-      "Verify the identity provider prevents duplicate accounts for an existing email and returns the user to the existing identity",
+      "Attempt to sign in with an unregistered email and verify the UI offers the sign-up flow",
+      "Register a new QA identity with a full name and password",
+      "Verify a confirmation email is sent and the unconfirmed account cannot sign in",
+      "Complete email verification, sign in with the new credentials, and verify the verified identity",
+      "Sign out, then sign in again with the same credentials",
       "Complete first-time onboarding with a full name and verify the authenticated email is displayed as read-only",
       "Refresh and verify the authenticated session and student profile are restored",
       "Sign out and verify protected content is hidden",
       "Sign in again with the same identity and verify the same profile and records are loaded"
     ],
-    "expected": "The provider creates or reuses a unique verified identity, first-time onboarding creates one student profile, refresh restores the session, and logout clears access. Authentication is passwordless email/provider-managed; the application must not collect passwords."
+    "expected": "Supabase creates a unique identity, sends a verification email, and blocks sign-in until the email is confirmed. After verification, the student can sign in, complete onboarding, restore the session after refresh, and sign out. Passwords are managed only by Supabase Auth."
   },
   {
     "name": "Expense and category lifecycle, validation, search and filters",
@@ -116,7 +120,7 @@
       "Verify cells beginning with spreadsheet formula characters are neutralized",
       "Open PDF/print export and verify selected-month totals and transaction rows",
       "Use a description containing HTML-like text and verify it is displayed as inert text in the report",
-      "Verify Settings clearly explains passwordless provider authentication and does not advertise a nonfunctional password-change form",
+      "Verify Settings explains provider-managed password authentication and does not advertise a nonfunctional password-reset/change form",
       "Remove QA data after verifying exports"
     ],
     "expected": "Savings and profile changes persist, CSV and PDF exports reflect the selected month, and untrusted values are safe in exported documents."

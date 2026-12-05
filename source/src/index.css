@@ -1392,6 +1392,23 @@ form > label {
 .auth-form .error {
   margin-top: 15px;
 }
+.auth-mode-toggle {
+  display: block;
+  margin: 14px auto 0;
+  padding: 4px;
+  border: 0;
+  background: transparent;
+  color: #6355c7;
+  font-size: 12px;
+  font-weight: 600;
+}
+.auth-mode-toggle:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+.dark .auth-mode-toggle {
+  color: #b4a5ff;
+}
 .dark .panel,
 .dark .stat-card,
 .dark .topbar,
