@@ -317,9 +317,9 @@ The backend validates UUID-shaped identities before constructing table names, ch
 
 ### User management
 
-Supabase Auth manages password sign-in, email-verified registration, session tokens, and sign-out. Students can sign in to existing accounts or create a new account with a password; new accounts receive a verification email before they can sign in. ExpenseBuddy restores the authenticated session, performs first-time profile onboarding, displays the verified email as read-only, and supports logout.
+Supabase Auth manages password sign-in, email-verified registration, password recovery, session tokens, and sign-out. Students can sign in to existing accounts or create a new account with a password; new accounts receive a verification email before they can sign in. Existing link-only accounts can set a password using the password-recovery email. ExpenseBuddy restores the authenticated session, performs first-time profile onboarding, displays the verified email as read-only, and supports logout.
 
-Passwords are sent directly to Supabase Auth and are never stored by ExpenseBuddy. A password-change or reset form must not be presented unless that operation is implemented through the configured identity provider.
+Passwords are sent directly to Supabase Auth and are never stored by ExpenseBuddy. Password recovery and updates are handled through the configured identity provider.
 
 ### Expense and income management
 
@@ -492,7 +492,7 @@ npm run preview
 
 ## Known Limitations
 
-- Password reset/change is not implemented. Authentication uses Supabase-managed passwords and requires email verification for new accounts.
+- Password recovery is handled by Supabase email links; a password-change form inside account settings is not implemented.
 - Existing records in the previous AppDeploy database are not migrated automatically. Export and securely reconcile any records before switching users to the Supabase deployment.
 - Bootstrap reads up to 500 records per collection. A continuation token means the loaded history is incomplete.
 - Budget alert calculations refuse to proceed when complete transaction history is unavailable.

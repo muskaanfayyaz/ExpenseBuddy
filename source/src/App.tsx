@@ -200,6 +200,8 @@ function App() {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [authMode, setAuthMode] = useState<'signIn' | 'signUp'>('signIn');
+  const [passwordRecovery, setPasswordRecovery] = useState(false);
+  const [resetEmailSent, setResetEmailSent] = useState(false);
   const [emailSent, setEmailSent] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -295,7 +297,14 @@ function App() {
       setUser(currentUser);
       setOnboardingName(currentUser?.name || '');
 
+      if (event === 'PASSWORD_RECOVERY') {
+        setPasswordRecovery(true);
+        setLoading(false);
+        return;
+      }
+
       if (event === 'SIGNED_OUT' || !currentUser) {
+        setPasswordRecovery(false);
         setTransactions([]);
         setCategories(defaults);
         setBudgets([]);
@@ -306,6 +315,7 @@ function App() {
       }
 
       if (event === 'INITIAL_SESSION' || event === 'SIGNED_IN' || event === 'USER_UPDATED') {
+        if (event === 'USER_UPDATED') setPasswordRecovery(false);
         setLoading(true);
         Promise.resolve()
           .then(() => refresh(currentUser))
@@ -586,6 +596,7 @@ function App() {
   const authenticate = async () => {
     setErrorMsg('');
     setEmailSent(false);
+    setResetEmailSent(false);
     setBusy(true);
     try {
       if (authMode === 'signIn') {
@@ -644,6 +655,56 @@ function App() {
       setBusy(false);
     }
   };
+  const requestPasswordReset = async () => {
+    setErrorMsg('');
+    setResetEmailSent(false);
+    if (!email.trim()) {
+      setErrorMsg('Enter your email address first.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+        redirectTo: window.location.origin,
+      });
+      if (error) {
+        setErrorMsg(error.message);
+        return;
+      }
+      setResetEmailSent(true);
+    } catch (e) {
+      setErrorMsg(e instanceof Error ? e.message : 'Password reset email could not be sent. Please retry.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const updateRecoveredPassword = async () => {
+    setErrorMsg('');
+    if (password.length < 8) {
+      setErrorMsg('Use a password with at least 8 characters.');
+      return;
+    }
+    if (password !== confirmPassword) {
+      setErrorMsg('The passwords do not match.');
+      return;
+    }
+
+    setBusy(true);
+    try {
+      const { error } = await supabase.auth.updateUser({ password });
+      if (error) {
+        setErrorMsg(error.message);
+        return;
+      }
+      setPasswordRecovery(false);
+      setPassword('');
+      setConfirmPassword('');
+    } catch (e) {
+      setErrorMsg(e instanceof Error ? e.message : 'Password could not be updated. Please retry.');
+    } finally {
+      setBusy(false);
+    }
+  };
   const signOut = async () => {
     const { error } = await supabase.auth.signOut();
     if (error) setErrorMsg(error.message || 'Could not sign out. Please retry.');
@@ -673,7 +734,7 @@ function App() {
         <p>Preparing your money space…</p>
       </div>
     );
-  if (!user)
+  if (!user || passwordRecovery)
     return (
       <div className="auth-page">
         <div className="auth-art">
@@ -713,25 +774,33 @@ function App() {
           <div className="auth-orbit orbit-two"></div>
         </div>
         <div className="auth-panel">
-          <form className="auth-form" onSubmit={e => { e.preventDefault(); void authenticate(); }}>
+          <form className="auth-form" onSubmit={e => {
+            e.preventDefault();
+            if (passwordRecovery) void updateRecoveredPassword();
+            else void authenticate();
+          }}>
             <div className="mobile-brand">
               <div className="brand-mark">
                 <Wallet />
               </div>
               ExpenseBuddy
             </div>
-            <span className="eyebrow">{authMode === 'signIn' ? 'WELCOME TO EXPENSEBUDDY' : 'CREATE YOUR ACCOUNT'}</span>
+            <span className="eyebrow">
+              {passwordRecovery ? 'SET YOUR PASSWORD' : authMode === 'signIn' ? 'WELCOME TO EXPENSEBUDDY' : 'CREATE YOUR ACCOUNT'}
+            </span>
             <h2>
-              {authMode === 'signIn' ? 'Take charge of' : 'Start managing'}
+              {passwordRecovery ? 'Choose a new' : authMode === 'signIn' ? 'Take charge of' : 'Start managing'}
               <br />
-              your finances.
+              {passwordRecovery ? 'password.' : 'your finances.'}
             </h2>
             <p className="muted">
-              {authMode === 'signIn'
+              {passwordRecovery
+                ? 'Your account is verified. Set a password to finish signing in.'
+                : authMode === 'signIn'
                 ? 'Sign in with the email and password for your registered account.'
                 : 'Create an account and verify your email to get started.'}
             </p>
-            {authMode === 'signUp' && (
+            {authMode === 'signUp' && !passwordRecovery && (
               <label htmlFor="sign-up-name">
                 Full name
                 <input
@@ -746,27 +815,35 @@ function App() {
                 />
               </label>
             )}
-            <label htmlFor="sign-in-email">Email address</label>
-            <input
-              id="sign-in-email"
-              type="email"
-              autoComplete="email"
-              value={email}
-              onChange={e => setEmail(e.target.value)}
-              placeholder="you@example.com"
-              required
-            />
-            <label htmlFor="auth-password">Password</label>
-            <input
-              id="auth-password"
-              type="password"
-              autoComplete={authMode === 'signIn' ? 'current-password' : 'new-password'}
-              value={password}
-              onChange={e => setPassword(e.target.value)}
-              minLength={authMode === 'signUp' ? 8 : undefined}
-              required
-            />
-            {authMode === 'signUp' && (
+            {!passwordRecovery && (
+              <>
+                <label htmlFor="sign-in-email">Email address</label>
+                <input
+                  id="sign-in-email"
+                  type="email"
+                  autoComplete="email"
+                  value={email}
+                  onChange={e => setEmail(e.target.value)}
+                  placeholder="you@example.com"
+                  required
+                />
+              </>
+            )}
+            {(!passwordRecovery || user) && (
+              <>
+                <label htmlFor="auth-password">Password</label>
+                <input
+                  id="auth-password"
+                  type="password"
+                  autoComplete={authMode === 'signIn' && !passwordRecovery ? 'current-password' : 'new-password'}
+                  value={password}
+                  onChange={e => setPassword(e.target.value)}
+                  minLength={authMode === 'signUp' || passwordRecovery ? 8 : undefined}
+                  required
+                />
+              </>
+            )}
+            {(authMode === 'signUp' || passwordRecovery) && (
               <label htmlFor="confirm-password">
                 Confirm password
                 <input
@@ -776,18 +853,36 @@ function App() {
                   value={confirmPassword}
                   onChange={e => setConfirmPassword(e.target.value)}
                   minLength={8}
-                  required
+                  required={passwordRecovery ? !!user : true}
                 />
               </label>
             )}
-            <button className="btn primary full" type="submit" disabled={busy}>
+            {!passwordRecovery && authMode === 'signIn' && (
+              <button
+                className="auth-mode-toggle"
+                type="button"
+                disabled={busy}
+                onClick={() => void requestPasswordReset()}
+              >
+                {resetEmailSent ? 'Resend password reset email' : 'Forgot password? Set or reset it by email'}
+              </button>
+            )}
+            <button
+              className="btn primary full"
+              type="submit"
+              disabled={busy || (passwordRecovery && !user)}
+            >
               {busy
-                ? authMode === 'signIn' ? 'Signing in…' : 'Creating account…'
-                : authMode === 'signIn' ? 'Sign in' : 'Sign up'}
+                ? passwordRecovery ? 'Updating password…' : authMode === 'signIn' ? 'Signing in…' : 'Creating account…'
+                : passwordRecovery ? 'Update password' : authMode === 'signIn' ? 'Sign in' : 'Sign up'}
               <ChevronRight size={17} />
             </button>
             <p className="field-hint">
-              {emailSent
+              {passwordRecovery
+                ? 'Use at least 8 characters. Your password is managed securely by Supabase.'
+                : resetEmailSent
+                  ? 'Check your inbox for a secure link to set a password for your account.'
+                  : emailSent
                 ? 'Check your inbox for the verification link. Verify your email before signing in.'
                 : authMode === 'signUp'
                   ? 'Use at least 8 characters. Your password is managed securely by Supabase.'
@@ -799,22 +894,25 @@ function App() {
                 {errorMsg}
               </div>
             )}
-            <button
-              className="auth-mode-toggle"
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                setAuthMode(authMode === 'signIn' ? 'signUp' : 'signIn');
-                setErrorMsg('');
-                setEmailSent(false);
-                setPassword('');
-                setConfirmPassword('');
-              }}
-            >
-              {authMode === 'signIn'
-                ? 'New here? Create an account'
-                : 'Already registered? Sign in'}
-            </button>
+            {!passwordRecovery && (
+              <button
+                className="auth-mode-toggle"
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setAuthMode(authMode === 'signIn' ? 'signUp' : 'signIn');
+                  setErrorMsg('');
+                  setEmailSent(false);
+                  setResetEmailSent(false);
+                  setPassword('');
+                  setConfirmPassword('');
+                }}
+              >
+                {authMode === 'signIn'
+                  ? 'New here? Create an account'
+                  : 'Already registered? Sign in'}
+              </button>
+            )}
             <div className="secure-note">
               <ShieldCheck size={16} /> Your financial data is private and
               protected.
