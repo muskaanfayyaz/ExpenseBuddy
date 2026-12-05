@@ -2111,7 +2111,13 @@ function App() {
                     e.preventDefault();
                     saveRecord(
                       'profile',
-                      { ...form, id: 'profile', email: user.email },
+                      {
+                        id: 'profile',
+                        name: String(form.name ?? profile.name).trim(),
+                        institution: form.institution ?? profile.institution,
+                        currency: form.currency ?? profile.currency,
+                        email: user.email,
+                      },
                       'profile'
                     );
                   }}

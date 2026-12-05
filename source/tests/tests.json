@@ -117,6 +117,7 @@
       "Create a QA savings goal and add a contribution; verify saved amount and progress",
       "Reload and verify the savings goal persists",
       "Update profile name, institution and preferred currency; reload and verify persistence",
+      "Update only one profile field and verify the unchanged name, institution and currency are preserved",
       "Verify account email comes from the authenticated identity and is read-only",
       "Create QA transactions in the selected month and a different month",
       "Export CSV and verify only the selected month's matching report records are included",
