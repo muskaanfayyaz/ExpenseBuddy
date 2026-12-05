@@ -2229,7 +2229,7 @@ function App() {
                 onSubmit={e => {
                   e.preventDefault();
                   const data = { kind: form.kind, amount: Number(form.amount), category: form.category, date: form.date, title: String(form.title || '').trim(), description: String(form.description || '').trim() };
-                  if (!data.title || !data.description || !data.category || !data.date || !Number.isFinite(data.amount) || data.amount <= 0 || Number.isNaN(Date.parse(data.date + 'T00:00:00'))) return setErrorMsg('Complete all fields and enter an amount greater than zero with a valid date.');
+                  if (!data.title || !data.category || !data.date || !Number.isFinite(data.amount) || data.amount <= 0 || Number.isNaN(Date.parse(data.date + 'T00:00:00'))) return setErrorMsg('Complete the required fields and enter an amount greater than zero with a valid date.');
                   saveRecord('transactions', data, editing?.id);
                 }}
               >
@@ -2308,8 +2308,8 @@ function App() {
                   />
                 </label>
                 <label>
-                  Description
-                  <textarea required maxLength={120} rows={3} placeholder="Add a note about this expense" value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} />
+                  Description (optional)
+                  <textarea maxLength={120} rows={3} placeholder="Add a note about this expense" value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} />
                 </label>
                 <ModalError error={errorMsg} />
                 <button className="btn primary full" disabled={busy}>

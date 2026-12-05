@@ -51,7 +51,8 @@
     "steps": [
       "Verify Food, Transportation, Education, Shopping, Entertainment, Healthcare, Accommodation, Utilities and Other default expense categories",
       "Create a QA custom category and verify it appears in the category selector",
-      "Create an expense with title, amount, category, date and description; verify it appears in history and details",
+      "Create an expense with title, amount, category and date while leaving description blank; verify it saves and displays without a description",
+      "Add an optional description to another expense and verify it appears in history and details",
       "Edit the expense and verify updated fields persist after reload",
       "Create an income transaction and verify its transaction type and amount",
       "Search by title and description; verify matching results",

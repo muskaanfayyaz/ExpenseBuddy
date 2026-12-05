@@ -137,7 +137,9 @@ function cleanRecord(kind: RecordKind, value: unknown): RecordData {
       !validAmount(value.amount) ||
       typeof value.category !== 'string' ||
       !value.category.trim() ||
-      !validDate(value.date)
+      !validDate(value.date) ||
+      (value.description !== undefined &&
+        (typeof value.description !== 'string' || value.description.length > 120))
     ) {
       throw new HttpError(400, 'Enter a valid type, positive amount, category and date.');
     }
@@ -147,7 +149,9 @@ function cleanRecord(kind: RecordKind, value: unknown): RecordData {
       category: value.category.trim().slice(0, 60),
       date: value.date,
       title: requireText(value.title, 'title', 80),
-      description: requireText(value.description, 'description', 120),
+      description: typeof value.description === 'string'
+        ? value.description.trim()
+        : '',
     };
   }
 
